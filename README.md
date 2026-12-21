@@ -64,6 +64,16 @@ npm run preview
 - `npm run build` writes the static SPA to `web/build/` using `@sveltejs/adapter-static` with `fallback: 'index.html'`. There are no server routes or Node runtime requirements.
 - `npm run preview` serves the built SPA locally with SPA fallback, so deep links and refreshes work, and also proxies `/api` to `API_TARGET`. Restart it after rebuilding.
 
+## Deployment
+
+Build and deploy the static SPA to the server (run from Git Bash or WSL):
+
+```sh
+npm run deploy
+```
+
+`scripts/deploy.sh` runs `npm run build`, uploads `build/` to a timestamped folder under `$BASE/releases/`, atomically switches the `$BASE/current` symlink to it, and keeps the last 5 releases. The defaults are `SERVER=stumburs@192.168.0.101`, `SSH_PORT=6922`, and `BASE=/var/www/pizzason`; override them by setting the environment variables before running the script.
+
 ## Project layout
 
 - `src/routes/`: Overview (`/`), Bert stats, Bertle, Quotes, Docs, Vote, Place, and Panel pages.

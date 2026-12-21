@@ -23,7 +23,7 @@
 	const LS_COLOR = 'place.color.v2';
 	const CANVAS_BACKGROUND = '#ffffff';
 
-	type StatusTone = '' | 'error' | 'success' | 'warning';
+	type StatusTone = '' | 'error' | 'warning';
 	type StreamState = 'open' | 'error' | 'connecting';
 
 	interface Point {
@@ -511,7 +511,6 @@
 		if (cooldownKnown && nextPlaceAt > Date.now()) return;
 
 		const chosen = { x: selection.x, y: selection.y, color: selectedColor };
-		const chosenName = palette[chosen.color]?.name ?? 'selected color';
 		placing = true;
 		try {
 			const response = await placePixel(chosen);
@@ -521,7 +520,7 @@
 			}
 			closeToolbar(false);
 			playPlaceTileSound();
-			setStatus(`Placed a pixel at (${chosen.x}, ${chosen.y}) in ${chosenName}.`, 'success');
+			setStatus('');
 		} catch (error) {
 			if (error instanceof ApiError && error.status === 429) {
 				const body = readCooldownBody(error.data);
