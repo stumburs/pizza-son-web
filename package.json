@@ -1,0 +1,32 @@
+{
+	"name": "pizza-son-web",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"imports": {
+		"#lib": "./src/lib/index.ts",
+		"#lib/*.svelte": "./src/lib/*.svelte",
+		"#lib/*.scss": "./src/lib/*.scss",
+		"#lib/*": "./src/lib/*.ts"
+	},
+	"scripts": {
+		"dev": "vite dev",
+		"dev:lan": "vite dev --host",
+		"build": "vite build",
+		"preview": "vite preview",
+		"prepare": "svelte-kit sync || echo ''",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch"
+	},
+	"devDependencies": {
+		"@sveltejs/adapter-static": "^4.0.1",
+		"@sveltejs/kit": "^3.5.3",
+		"@sveltejs/vite-plugin-svelte": "^7.3.3",
+		"@types/node": "^26.6.12",
+		"sass": "^2.2.0",
+		"svelte": "^5.63.0",
+		"svelte-check": "^4.8.1",
+		"typescript": "^6.0.3",
+		"vite": "^8.4.4"
+	}
+}

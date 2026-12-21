@@ -1,0 +1,18 @@
+@use 'tokens';
+@use 'base';
+
+:root {
+	@include tokens.root-tokens;
+
+	@media (prefers-color-scheme: light) {
+		@include tokens.light-tokens;
+	}
+}
+
+[data-theme='light'] {
+	@include tokens.light-tokens;
+}
+
+[data-theme='dark'] {
+	@include tokens.root-tokens;
+}

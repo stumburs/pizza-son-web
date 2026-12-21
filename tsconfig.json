@@ -1,0 +1,10 @@
+{
+	"extends": "$app/tsconfig",
+	"compilerOptions": {
+		"strict": true,
+		"noImplicitAny": true,
+		"noUncheckedIndexedAccess": true,
+		"types": ["node", "$app/types"]
+	},
+	"include": ["src", "vite.config.ts"]
+}
