@@ -52,6 +52,7 @@
 	const ZAZA_EMOTE_URL = 'https://cdn.7tv.app/emote/01JBHY1T7RWKHNMC4TV7C7A54T/4x.webp';
 	const ZAZA_L_EMOTE_URL = 'https://cdn.7tv.app/emote/01KRRDPG9MCPC4NEAHJSBQDPPY/4x.webp';
 	const GOLDENZAZA_EMOTE_URL = 'https://cdn.7tv.app/emote/01JR8Z264728TQCYYABN2902KH/4x.webp';
+	const PREVIEW_LIMIT = 10;
 
 	interface FeedItem {
 		id: number;
@@ -111,6 +112,10 @@
 	let channelError = $state('');
 	let channelRequest = 0;
 	let channelAttempt = '';
+	let channelBertsExpanded = $state(false);
+	let channelBertsPreviewEl = $state<HTMLDivElement>();
+	let channelDiscoveriesExpanded = $state(false);
+	let channelDiscoveriesPreviewEl = $state<HTMLDivElement>();
 
 	// User lookup
 	let userQuery = $state('');
@@ -122,6 +127,10 @@
 	let userRequest = 0;
 	let userEmoteRequest = 0;
 	let userAttempt = '';
+	let missingExpanded = $state(false);
+	let collectedExpanded = $state(false);
+	let missingPreviewEl = $state<HTMLDivElement>();
+	let collectedPreviewEl = $state<HTMLDivElement>();
 
 	// Live feed
 	let feedItems = $state<FeedItem[]>([]);
@@ -449,6 +458,9 @@
 			ids: emoteIdsForBert(bert, channelEmoteMap)
 		}))
 	);
+	const channelBertsScrollable = $derived(
+		!channelBertsExpanded && channelBertItems.length > PREVIEW_LIMIT
+	);
 
 	const channelTopUsers = $derived(
 		channelData
@@ -479,6 +491,9 @@
 					() => channelEmoteMap
 				)
 			: []
+	);
+	const channelDiscoveriesScrollable = $derived(
+		!channelDiscoveriesExpanded && channelDiscoveries.length > PREVIEW_LIMIT
 	);
 
 	const userChannelOptions = $derived.by<ComboboxOption[]>(() =>
@@ -518,15 +533,46 @@
 	let collectedSortDir = $state<'asc' | 'desc'>('desc');
 	const collectedSort = $derived({ key: collectedSortKey, direction: collectedSortDir });
 
+	function resetCollectedScroll() {
+		const scroller = collectedPreviewEl?.querySelector<HTMLElement>('.table-wrap');
+		if (scroller) scroller.scrollTop = 0;
+	}
+
 	function sortCollectedBy(key: string) {
 		if (!collectedSortKeys.includes(key as CollectedSortKey)) return;
 		const next = key as CollectedSortKey;
 		if (next === collectedSortKey) {
 			collectedSortDir = collectedSortDir === 'asc' ? 'desc' : 'asc';
-			return;
+		} else {
+			collectedSortKey = next;
+			collectedSortDir = next === 'bert' || next === 'firstSeen' ? 'asc' : 'desc';
 		}
-		collectedSortKey = next;
-		collectedSortDir = next === 'bert' || next === 'firstSeen' ? 'asc' : 'desc';
+		resetCollectedScroll();
+	}
+
+	function toggleMissingPreview() {
+		missingExpanded = !missingExpanded;
+		if (!missingExpanded && missingPreviewEl) missingPreviewEl.scrollTop = 0;
+	}
+
+	function toggleCollectedPreview() {
+		collectedExpanded = !collectedExpanded;
+		if (!collectedExpanded) resetCollectedScroll();
+	}
+
+	function toggleChannelBertsPreview() {
+		channelBertsExpanded = !channelBertsExpanded;
+		if (!channelBertsExpanded && channelBertsPreviewEl) channelBertsPreviewEl.scrollTop = 0;
+	}
+
+	function resetChannelDiscoveriesScroll() {
+		const scroller = channelDiscoveriesPreviewEl?.querySelector<HTMLElement>('.table-wrap');
+		if (scroller) scroller.scrollTop = 0;
+	}
+
+	function toggleChannelDiscoveriesPreview() {
+		channelDiscoveriesExpanded = !channelDiscoveriesExpanded;
+		if (!channelDiscoveriesExpanded) resetChannelDiscoveriesScroll();
 	}
 
 	function firstSeenTime(value: string): number {
@@ -582,6 +628,35 @@
 		});
 	});
 
+	const missingScrollable = $derived(
+		!missingExpanded && userMissingItems.length > PREVIEW_LIMIT
+	);
+	const collectedScrollable = $derived(
+		!collectedExpanded && collectedRows.length > PREVIEW_LIMIT
+	);
+
+	let previewContext = '';
+	$effect(() => {
+		const context = `${userData?.username ?? ''}|${userChannel}`;
+		if (context === previewContext) return;
+		previewContext = context;
+		missingExpanded = false;
+		collectedExpanded = false;
+		if (missingPreviewEl) missingPreviewEl.scrollTop = 0;
+		resetCollectedScroll();
+	});
+
+	let channelPreviewContext = '';
+	$effect(() => {
+		const context = channelData?.channel ?? '';
+		if (context === channelPreviewContext) return;
+		channelPreviewContext = context;
+		channelBertsExpanded = false;
+		channelDiscoveriesExpanded = false;
+		if (channelBertsPreviewEl) channelBertsPreviewEl.scrollTop = 0;
+		resetChannelDiscoveriesScroll();
+	});
+
 	const userDaily = $derived(selectedUserChannel ? buildDailySeries(selectedUserChannel.daily_timeline) : []);
 	const userLast24 = $derived(selectedUserChannel ? buildLast24Hours(selectedUserChannel.hourly_timeline) : []);
 	const userCumulative = $derived(
@@ -591,14 +666,21 @@
 	);
 </script>
 
-<PageHeader
-	title="Bert stats"
-	description="Global, channel, and user bert totals, timelines, first discoveries, and a live activation feed."
-/>
+<div class="bertstats-page">
+	<PageHeader
+		title="Bert stats"
+		description="Global, channel, and user bert totals, timelines, first discoveries, and a live activation feed."
+	/>
 
-<Tabs label="Bert stats sections" tabs={tabs} bind:value={activeTab} idPrefix="bertstats" panelId="bertstats-panel" />
+	<Tabs
+		label="Bert stats sections"
+		tabs={tabs}
+		bind:value={activeTab}
+		idPrefix="bertstats"
+		panelId="bertstats-panel"
+	/>
 
-<div class="stats-layout">
+	<div class="stats-layout">
 	<TabPanel idPrefix="bertstats" value={activeTab}>
 		{#if activeTab === 'global'}
 			<section class="global-view" aria-label="Global bert stats">
@@ -686,7 +768,7 @@
 				{/if}
 			</section>
 		{:else if activeTab === 'channel'}
-			<section aria-label="Channel lookup">
+			<section class="channel-view" aria-label="Channel lookup">
 				<form
 					class="lookup-form"
 					onsubmit={(event) => {
@@ -742,66 +824,115 @@
 						/>
 					</StatGrid>
 
-					<div class="two-col">
-						<Section title="Top berters here">
-							{#if channelTopUsers.length === 0}
-								<EmptyState message="No users recorded in this channel." />
-							{:else}
-								<DataTable
-									label="Top berters in this channel"
-									columns={[{ label: '#' }, { label: 'User' }, { label: 'Berts', numeric: true }]}
-									rows={channelTopUsers}
-								/>
-							{/if}
-						</Section>
-						<Section title="Channel bert list">
-							{#if channelData.active_berts.length === 0}
-								<EmptyState message="No active berts configured." />
-							{:else}
-								<ul class="emote-list">
-									{#each channelBertItems as item (item.bert)}
-										<li class="emote-item">
-											{#if item.ids.length > 0}
-												<HoverEmotes srcs={item.ids.map(emoteUrl)} label={item.bert} size="list" />
-											{:else}
-												<span class="emote-name">{item.bert}</span>
-											{/if}
-										</li>
-									{/each}
-								</ul>
-							{/if}
-						</Section>
+					<div class="channel-split">
+						<div class="channel-lists">
+							<Section title="Top berters here">
+								{#if channelTopUsers.length === 0}
+									<EmptyState message="No users recorded in this channel." />
+								{:else}
+									<DataTable
+										label="Top berters in this channel"
+										columns={[{ label: '#' }, { label: 'User' }, { label: 'Berts', numeric: true }]}
+										rows={channelTopUsers}
+									/>
+								{/if}
+							</Section>
+							<Section title="Channel bert list">
+								{#if channelData.active_berts.length === 0}
+									<EmptyState message="No active berts configured." />
+								{:else}
+									<div
+										class={`preview-frame preview-chips ${channelBertsExpanded ? 'is-expanded' : channelBertsScrollable ? 'is-scrollable' : ''}`}
+										id="channel-berts-preview"
+										bind:this={channelBertsPreviewEl}
+									>
+										<ul class="emote-list">
+											{#each channelBertItems as item (item.bert)}
+												<li class="emote-item">
+													{#if item.ids.length > 0}
+														<HoverEmotes srcs={item.ids.map(emoteUrl)} label={item.bert} size="list" />
+													{:else}
+														<span class="emote-name">{item.bert}</span>
+													{/if}
+												</li>
+											{/each}
+										</ul>
+									</div>
+									{#if channelBertItems.length > PREVIEW_LIMIT}
+										<div class="preview-controls">
+											<Button
+												size="sm"
+												variant="secondary"
+												aria-expanded={channelBertsExpanded}
+												aria-controls="channel-berts-preview"
+												onclick={toggleChannelBertsPreview}
+											>
+												{channelBertsExpanded
+													? 'Collapse'
+													: `Show all ${formatNumber(channelBertItems.length)}`}
+											</Button>
+										</div>
+									{/if}
+								{/if}
+							</Section>
+						</div>
+						<div class="channel-charts">
+							<Section title="Charts">
+								<div class="chart-grid">
+									<Chart title="Daily activity" points={channelDaily} valueLabel="berts" />
+									<Chart title="Last 24 hours" points={channelLast24} type="bar" valueLabel="berts" />
+								</div>
+								<div class="chart-wide">
+									<Chart
+										title="Total berts in this channel, cumulative by hour"
+										points={channelCumulative}
+										valueLabel="berts"
+									/>
+								</div>
+							</Section>
+						</div>
 					</div>
-
-					<Section title="Charts">
-						<div class="chart-grid">
-							<Chart title="Daily activity" points={channelDaily} valueLabel="berts" />
-							<Chart title="Last 24 hours" points={channelLast24} type="bar" valueLabel="berts" />
-						</div>
-						<div class="chart-wide">
-							<Chart
-								title="Total berts in this channel, cumulative by hour"
-								points={channelCumulative}
-								valueLabel="berts"
-							/>
-						</div>
-					</Section>
 
 					<Section title="First to discover">
 						{#if channelDiscoveries.length === 0}
 							<EmptyState message="No first discoveries recorded for this channel." />
 						{:else}
-							<DataTable
-								label="Channel first discoveries"
-								columns={[{ label: 'Bert' }, { label: 'User' }, { label: 'Discovered' }]}
-								rows={channelDiscoveries}
-							/>
+							<div
+								class={`preview-frame preview-table ${channelDiscoveriesExpanded ? 'is-expanded' : channelDiscoveriesScrollable ? 'is-scrollable' : ''}`}
+								id="channel-discoveries-preview"
+								bind:this={channelDiscoveriesPreviewEl}
+							>
+								<DataTable
+									label="Channel first discoveries"
+									columns={[{ label: 'Bert' }, { label: 'User' }, { label: 'Discovered' }]}
+									rows={channelDiscoveries}
+									maxHeight={channelDiscoveriesScrollable
+										? 'var(--size-preview-table-max)'
+										: undefined}
+									stickyHeader={channelDiscoveriesScrollable}
+								/>
+							</div>
+							{#if channelDiscoveries.length > PREVIEW_LIMIT}
+								<div class="preview-controls">
+									<Button
+										size="sm"
+										variant="secondary"
+										aria-expanded={channelDiscoveriesExpanded}
+										aria-controls="channel-discoveries-preview"
+										onclick={toggleChannelDiscoveriesPreview}
+									>
+										{channelDiscoveriesExpanded
+											? 'Collapse'
+											: `Show all ${formatNumber(channelDiscoveries.length)}`}
+									</Button>
+								</div>
+							{/if}
 						{/if}
 					</Section>
 				{/if}
 			</section>
 		{:else if activeTab === 'user'}
-			<section aria-label="User lookup">
+			<section class="user-view" aria-label="User lookup">
 				<form
 					class="lookup-form"
 					onsubmit={(event) => {
@@ -835,9 +966,6 @@
 						message="Enter a username to see their global and per-channel bert progress."
 					/>
 				{:else}
-					<div class="result-head">
-						<h2>Berter: {userData.username}</h2>
-					</div>
 					<StatGrid>
 						<Stat label="Berts across all channels" value={formatNumber(userData.global_total)} />
 						<Stat
@@ -867,81 +995,130 @@
 								filterable={false}
 								emptyMessage="No channels available."
 							/>
+							{#if selectedUserChannel}
+								<span class="channel-bert-count">
+									{formatNumber(selectedUserChannel.total)} berts · {formatNumber(collectedRows.length)} collected · {formatNumber(userMissingItems.length)} missing
+								</span>
+							{/if}
 						</div>
 					{/if}
 
 					{#if selectedUserChannel}
-						<div class="two-col two-col-stack">
+						<div class="user-split">
+							<div class="user-lists">
 							<Section title="Missing here">
-								{#if selectedUserChannel.missing.length === 0}
+								{#if userMissingItems.length === 0}
 									<EmptyState message="All active berts are collected in this channel." />
 								{:else}
-									<ul class="emote-list">
-										{#each userMissingItems as item (item.bert)}
-											<li class="emote-item">
-												{#if item.ids.length > 0}
-													<HoverEmotes srcs={item.ids.map(emoteUrl)} label={item.bert} size="table" />
-												{:else}
-													<span class="emote-name">{item.bert}</span>
-												{/if}
-											</li>
-										{/each}
-									</ul>
+									<div
+										class={`preview-frame preview-chips ${missingExpanded ? 'is-expanded' : missingScrollable ? 'is-scrollable' : ''}`}
+										id="missing-preview"
+										bind:this={missingPreviewEl}
+									>
+										<ul class="emote-list">
+											{#each userMissingItems as item (item.bert)}
+												<li class="emote-item">
+													{#if item.ids.length > 0}
+														<HoverEmotes srcs={item.ids.map(emoteUrl)} label={item.bert} size="table" />
+													{:else}
+														<span class="emote-name">{item.bert}</span>
+													{/if}
+												</li>
+											{/each}
+										</ul>
+									</div>
+									{#if userMissingItems.length > PREVIEW_LIMIT}
+										<div class="preview-controls">
+											<Button
+												size="sm"
+												variant="secondary"
+												aria-expanded={missingExpanded}
+												aria-controls="missing-preview"
+												onclick={toggleMissingPreview}
+											>
+												{missingExpanded
+													? 'Collapse'
+													: `Show all ${formatNumber(userMissingItems.length)}`}
+											</Button>
+										</div>
+									{/if}
 								{/if}
 							</Section>
-							<Section
-								title="Collected here"
-								description={`${formatNumber(Object.keys(selectedUserChannel.collected).length)} collected, ${formatNumber(selectedUserChannel.missing.length)} missing.`}
-							>
+							<Section title="Collected here">
 								{#if collectedRows.length === 0}
 									<EmptyState message="No berts collected in this channel yet." />
 								{:else}
-									<DataTable
-										label="Collected berts in this channel"
-										columns={[
-											{ label: 'Bert', sortKey: 'bert' },
-											{ label: 'Count', numeric: true, sortKey: 'count' },
-											{
-												label: 'Zazas',
-												labelImages: [ZAZA_EMOTE_URL],
-												numeric: true,
-												sortKey: 'zazas'
-											},
-											{
-												label: 'ZazaLs',
-												labelImages: [ZAZA_L_EMOTE_URL],
-												numeric: true,
-												sortKey: 'zazaLs'
-											},
-											{
-												label: 'Double zazas',
-												labelImages: [ZAZA_L_EMOTE_URL, ZAZA_EMOTE_URL],
-												numeric: true,
-												sortKey: 'double'
-											},
-											{ label: 'First seen', sortKey: 'firstSeen' }
-										]}
-										rows={collectedRows}
-										sort={collectedSort}
-										onSort={sortCollectedBy}
-									/>
+									<div
+										class={`preview-frame preview-table ${collectedExpanded ? 'is-expanded' : collectedScrollable ? 'is-scrollable' : ''}`}
+										id="collected-preview"
+										bind:this={collectedPreviewEl}
+									>
+										<DataTable
+											label="Collected berts in this channel"
+											columns={[
+												{ label: 'Bert', sortKey: 'bert' },
+												{ label: 'Count', numeric: true, sortKey: 'count' },
+												{
+													label: 'Zazas',
+													labelImages: [ZAZA_EMOTE_URL],
+													numeric: true,
+													sortKey: 'zazas'
+												},
+												{
+													label: 'ZazaLs',
+													labelImages: [ZAZA_L_EMOTE_URL],
+													numeric: true,
+													sortKey: 'zazaLs'
+												},
+												{
+													label: 'Double zazas',
+													labelImages: [ZAZA_L_EMOTE_URL, ZAZA_EMOTE_URL],
+													numeric: true,
+													sortKey: 'double'
+												},
+												{ label: 'First seen', sortKey: 'firstSeen' }
+											]}
+											rows={collectedRows}
+											sort={collectedSort}
+											onSort={sortCollectedBy}
+											maxHeight={collectedScrollable ? 'var(--size-preview-table-max)' : undefined}
+											stickyHeader={collectedScrollable}
+										/>
+									</div>
+									{#if collectedRows.length > PREVIEW_LIMIT}
+										<div class="preview-controls">
+											<Button
+												size="sm"
+												variant="secondary"
+												aria-expanded={collectedExpanded}
+												aria-controls="collected-preview"
+												onclick={toggleCollectedPreview}
+											>
+												{collectedExpanded
+													? 'Collapse'
+													: `Show all ${formatNumber(collectedRows.length)}`}
+											</Button>
+										</div>
+									{/if}
 								{/if}
 							</Section>
+							</div>
+							<div class="user-charts">
+								<Section title="Charts">
+									<div class="chart-grid">
+										<Chart title="Total berts, daily" points={userDaily} valueLabel="berts" />
+										<Chart title="Last 24 hours" points={userLast24} type="bar" valueLabel="berts" />
+									</div>
+									<div class="chart-wide">
+										<Chart
+											title="Total berts in this channel, cumulative by hour"
+											points={userCumulative}
+											valueLabel="berts"
+										/>
+									</div>
+								</Section>
+							</div>
 						</div>
-
-						<Section title="Charts">
-							<div class="chart-grid">
-								<Chart title="Total berts, daily" points={userDaily} valueLabel="berts" />
-								<Chart title="Last 24 hours" points={userLast24} type="bar" valueLabel="berts" />
-							</div>
-							<div class="chart-wide">
-								<Chart
-									title="Total berts in this channel, cumulative by hour"
-									points={userCumulative}
-									valueLabel="berts"
-								/>
-							</div>
-						</Section>
 					{:else}
 						<EmptyState message="No channel stats are available for this user." />
 					{/if}
@@ -1036,6 +1213,7 @@
 			</ol>
 		{/if}
 	</aside>
+	</div>
 </div>
 
 <style lang="scss">
@@ -1086,8 +1264,45 @@
 		}
 	}
 
-	.two-col.two-col-stack {
+	.user-split,
+	.channel-split {
+		display: grid;
 		grid-template-columns: minmax(0, 1fr);
+		gap: 0 var(--space-6);
+
+		@include m.respond(xl) {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+			align-items: start;
+		}
+	}
+
+	@include m.respond(xl) {
+		.stats-layout:has(.user-split),
+		.stats-layout:has(.channel-split) {
+			--bertstats-content-width: calc(var(--width-content) - var(--space-6) * 2);
+			--bertstats-wide-width: min(
+				calc(100vw - var(--space-6) * 2),
+				var(--size-bertstats-wide-max)
+			);
+			width: var(--bertstats-wide-width);
+			margin-inline: calc((var(--bertstats-content-width) - var(--bertstats-wide-width)) / 2);
+		}
+
+		.stats-layout:has(.user-split) .user-view > :not(.user-split),
+		.stats-layout:has(.user-split) .user-view > :global(.stat-grid),
+		.stats-layout:has(.channel-split) .channel-view > :not(.channel-split),
+		.stats-layout:has(.channel-split) .channel-view > :global(.stat-grid),
+		.stats-layout:has(.channel-split) .channel-view > :global(.section) {
+			max-width: var(--width-narrow);
+			margin-left: calc((var(--bertstats-wide-width) - var(--bertstats-content-width)) / 2);
+		}
+	}
+
+	.user-lists,
+	.user-charts,
+	.channel-lists,
+	.channel-charts {
+		min-width: 0;
 	}
 
 	.chart-grid {
@@ -1101,7 +1316,69 @@
 	}
 
 	.channel-picker {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: var(--space-2);
 		margin-top: var(--space-6);
+	}
+
+	.channel-bert-count {
+		color: var(--color-text-muted);
+		font-size: var(--text-sm);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.preview-frame {
+		position: relative;
+		border: var(--border-width) solid var(--color-border);
+		border-radius: var(--radius-sm);
+		overflow: hidden;
+	}
+
+	.preview-frame.is-expanded {
+		max-height: none;
+		padding: 0;
+		border: 0;
+		border-radius: 0;
+		overflow: visible;
+		background: transparent;
+	}
+
+	.preview-chips {
+		padding: var(--space-3) var(--space-4);
+		background: var(--color-bg-subtle);
+
+		&.is-scrollable {
+			max-height: var(--size-preview-chips-max);
+			overflow-y: auto;
+			overscroll-behavior: contain;
+		}
+	}
+
+	.preview-table {
+		background: var(--color-bg);
+	}
+
+	.preview-table:not(.is-expanded) {
+		:global(.data-table th:first-child),
+		:global(.data-table td:first-child) {
+			padding-left: var(--space-3);
+		}
+
+		:global(.data-table th:last-child),
+		:global(.data-table td:last-child) {
+			padding-right: var(--space-3);
+		}
+	}
+
+	.preview-controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: flex-end;
+		gap: var(--space-2) var(--space-3);
+		margin-top: var(--space-3);
 	}
 
 	.emote-list {

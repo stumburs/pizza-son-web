@@ -9,9 +9,19 @@
 		label: string;
 		sort?: TableSortState | null;
 		onSort?: (key: string) => void;
+		maxHeight?: string;
+		stickyHeader?: boolean;
 	}
 
-	let { columns, rows, label, sort = null, onSort }: Props = $props();
+	let {
+		columns,
+		rows,
+		label,
+		sort = null,
+		onSort,
+		maxHeight,
+		stickyHeader = false
+	}: Props = $props();
 
 	// Minimum characters used to size columns. Text columns flex into leftover
 	// space, while long unbroken values are clipped with an ellipsis.
@@ -76,7 +86,13 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div class="table-wrap" role="region" aria-label={label} tabindex="0">
+<div
+	class={`table-wrap ${maxHeight ? 'is-scrollable' : ''} ${stickyHeader ? 'is-sticky' : ''}`}
+	role="region"
+	aria-label={label}
+	tabindex="0"
+	style={maxHeight ? `max-height: ${maxHeight}` : undefined}
+>
 	<table class="data-table" style={layout.minWidth ? `min-width: ${layout.minWidth}` : undefined}>
 		<caption class="visually-hidden">{label}</caption>
 		<colgroup>
@@ -182,6 +198,17 @@
 		width: 100%;
 		overflow-x: auto;
 		overflow-y: hidden;
+
+		&.is-scrollable {
+			overflow-y: auto;
+		}
+	}
+
+	.table-wrap.is-sticky th {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		background: var(--color-bg-subtle);
 	}
 
 	.visually-hidden {
