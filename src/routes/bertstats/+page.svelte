@@ -53,6 +53,7 @@
 	const ZAZA_L_EMOTE_URL = 'https://cdn.7tv.app/emote/01KRRDPG9MCPC4NEAHJSBQDPPY/4x.webp';
 	const GOLDENZAZA_EMOTE_URL = 'https://cdn.7tv.app/emote/01JR8Z264728TQCYYABN2902KH/4x.webp';
 	const PREVIEW_LIMIT = 10;
+	const GOLDENZAZA_CHECK_CHANCE = 1 / 20000;
 
 	interface FeedItem {
 		id: number;
@@ -83,6 +84,13 @@
 
 	function countDetail(count: number): string {
 		return `${formatNumber(count)} ${pluralize(count, 'bert')}`;
+	}
+
+	function formatChance(chance: number): string {
+		if (chance <= 0) return '0%';
+		const percent = chance * 100;
+		if (percent >= 0.01) return `${percent.toFixed(2)}%`;
+		return `${percent.toExponential(2)}%`;
 	}
 
 	const channelOptions = $derived.by<ComboboxOption[]>(() =>
@@ -449,6 +457,18 @@
 				{ text: formatDateTime(event.timestamp) }
 			]
 		}))
+	);
+
+	const sirLysergiumBerts = $derived.by(() => {
+		const totals = globalData?.channel_totals;
+		if (!totals) return null;
+		const key = Object.keys(totals).find((name) => name.toLowerCase() === 'sir_lysergium');
+		return key === undefined ? null : (totals[key] ?? 0);
+	});
+	const noGoldenzazaChance = $derived(
+		sirLysergiumBerts === null
+			? null
+			: Math.pow(1 - GOLDENZAZA_CHECK_CHANCE, sirLysergiumBerts)
 	);
 
 	const channelEmoteMap = $derived(normalizeEmotes(channelEmotes));
@@ -1149,6 +1169,22 @@
 										loading="lazy"
 									/>
 									events have been recorded yet.
+									{#if sirLysergiumBerts !== null && noGoldenzazaChance !== null}
+										<span class="goldenzaza-odds">
+											The chance of no
+											<img
+												class="inline-emote"
+												src={GOLDENZAZA_EMOTE_URL}
+												alt="Goldenzaza"
+												loading="lazy"
+											/>
+											after {formatNumber(sirLysergiumBerts)} bertchecks in
+											<Link href={`?tab=channel&channel=${encodeURIComponent('sir_lysergium')}`}>
+												#sir_lysergium
+											</Link>
+											is {formatChance(noGoldenzazaChance)}.
+										</span>
+									{/if}
 								{/snippet}
 							</EmptyState>
 						{:else}
@@ -1415,6 +1451,13 @@
 		vertical-align: middle;
 	}
 
+	.goldenzaza-odds {
+		display: block;
+		margin-top: var(--space-3);
+		padding-top: var(--space-3);
+		border-top: var(--border-width) solid var(--color-border);
+	}
+
 	.live-sidebar {
 		min-width: 0;
 		border-top: var(--border-width) solid var(--color-border);
@@ -1460,6 +1503,7 @@
 	}
 
 	.live-list {
+		position: relative;
 		max-height: var(--size-live-feed-max);
 		margin: 0;
 		overflow-y: auto;
