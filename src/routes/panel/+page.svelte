@@ -18,17 +18,22 @@
 	import type { TableRowData } from '#lib/components/table';
 	import type { TabItem } from '#lib/components/tabs';
 	import {
+		addPanelQuote,
 		beginPanelLogin,
 		deletePanelBertUser,
+		deletePanelQuote,
 		exchangeAuthToken,
 		fetchAuthMe,
 		fetchPanelBertOverview,
 		fetchPanelBertUser,
 		fetchPanelCommands,
 		fetchPanelListeners,
+		fetchPanelQuotes,
 		logoutPanel,
 		purgePanelBert,
-		savePanelChanges
+		reorderPanelQuotes,
+		savePanelChanges,
+		updatePanelQuote
 	} from '#lib/api/endpoints';
 	import { ApiError } from '#lib/api/error';
 	import type {
@@ -37,10 +42,12 @@
 		PanelBertPurgeResponse,
 		PanelBertUserResponse,
 		PanelChange,
+		PanelQuote,
 		PanelToggleItem
 	} from '#lib/api/types';
 	import { mockNotice, useMocks } from '#lib/config';
 	import {
+		formatDateKey,
 		formatDateTime,
 		formatLocalInputValue,
 		formatNumber,
@@ -54,7 +61,8 @@
 
 	const PANEL_TABS: TabItem[] = [
 		{ id: 'settings', label: 'Commands and listeners' },
-		{ id: 'bertcheck', label: 'Bertcheck' }
+		{ id: 'bertcheck', label: 'Bertcheck' },
+		{ id: 'quotes', label: 'Quotes' }
 	];
 
 	function errorMessage(error: unknown, fallback: string): string {
@@ -144,6 +152,26 @@
 
 	let bertOverviewToken = 0;
 	let bertUserToken = 0;
+
+	// ---------------------------------------------------------------- quotes state
+
+	interface QuoteDraft {
+		text: string;
+		added_by: string;
+		created_at: string;
+	}
+
+	let quotes = $state<PanelQuote[]>([]);
+	let quoteDrafts = $state<Record<number, QuoteDraft>>({});
+	let quotesLoading = $state(false);
+	let quotesError = $state('');
+	let quotesBusy = $state(false);
+	let quotesActionError = $state('');
+	let quotesStatus = $state('');
+	let newQuoteText = $state('');
+	let newQuoteAddedBy = $state('');
+	let newQuoteCreatedAt = $state(formatDateKey());
+	let quotesToken = 0;
 
 	// ---------------------------------------------------------------- derived view data
 
@@ -244,6 +272,222 @@
 			.join(', ');
 	});
 
+	// ---------------------------------------------------------------- quote helpers
+
+	function quoteDate(value: string): string {
+		return (value ?? '').slice(0, 10);
+	}
+
+	function syncQuoteDrafts(list: PanelQuote[]) {
+		const next: Record<number, QuoteDraft> = {};
+		for (const quote of list) {
+			next[quote.number] = {
+				text: quote.text,
+				added_by: quote.added_by ?? '',
+				created_at: quoteDate(quote.created_at)
+			};
+		}
+		quoteDrafts = next;
+	}
+
+	function updateQuoteDraft(number: number, field: keyof QuoteDraft, value: string) {
+		const current = quoteDrafts[number];
+		if (!current) return;
+		quoteDrafts = { ...quoteDrafts, [number]: { ...current, [field]: value } };
+	}
+
+	function isQuoteDraftDirty(quote: PanelQuote, draft: QuoteDraft): boolean {
+		return (
+			draft.text !== quote.text ||
+			draft.added_by !== (quote.added_by ?? '') ||
+			draft.created_at !== quoteDate(quote.created_at)
+		);
+	}
+
+	const quoteRows = $derived(
+		quotes.map((quote) => ({
+			quote,
+			draft: quoteDrafts[quote.number] ?? {
+				text: quote.text,
+				added_by: quote.added_by ?? '',
+				created_at: quoteDate(quote.created_at)
+			}
+		}))
+	);
+
+	function resetQuotes() {
+		quotesToken += 1;
+		quotes = [];
+		quoteDrafts = {};
+		quotesLoading = false;
+		quotesError = '';
+		quotesBusy = false;
+		quotesActionError = '';
+		quotesStatus = '';
+		newQuoteText = '';
+		newQuoteAddedBy = '';
+		newQuoteCreatedAt = formatDateKey();
+	}
+
+	async function loadQuotes(silent = false) {
+		const token = sessionToken;
+		const channel = selectedChannel;
+		if (!token || !channel) return;
+		const requestId = ++quotesToken;
+		const sessionGen = sessionGeneration;
+		const channelGen = channelGeneration;
+		if (!silent) quotesLoading = true;
+		quotesError = '';
+		try {
+			const data = await fetchPanelQuotes(channel, token);
+			if (
+				requestId !== quotesToken ||
+				sessionGen !== sessionGeneration ||
+				channelGen !== channelGeneration
+			) {
+				return;
+			}
+			quotes = Array.isArray(data.quotes) ? data.quotes : [];
+			syncQuoteDrafts(quotes);
+		} catch (error) {
+			if (
+				requestId !== quotesToken ||
+				sessionGen !== sessionGeneration ||
+				channelGen !== channelGeneration
+			) {
+				return;
+			}
+			if (handleAuthError(error)) return;
+			quotesError = errorMessage(error, 'Failed to load quotes.');
+		} finally {
+			if (
+				requestId === quotesToken &&
+				sessionGen === sessionGeneration &&
+				channelGen === channelGeneration
+			) {
+				quotesLoading = false;
+			}
+		}
+	}
+
+	async function runQuoteAction(
+		action: (channel: string, token: string) => Promise<void>,
+		successMessage: string,
+		failMessage: string
+	) {
+		const token = sessionToken;
+		const channel = selectedChannel;
+		if (!token || !channel || quotesBusy) return;
+		const sessionGen = sessionGeneration;
+		const channelGen = channelGeneration;
+		quotesBusy = true;
+		quotesActionError = '';
+		quotesStatus = '';
+		try {
+			await action(channel, token);
+			if (sessionGen !== sessionGeneration || channelGen !== channelGeneration) return;
+			quotesStatus = successMessage;
+			await loadQuotes(true);
+		} catch (error) {
+			if (sessionGen !== sessionGeneration || channelGen !== channelGeneration) return;
+			if (handleAuthError(error)) return;
+			quotesActionError = errorMessage(error, failMessage);
+		} finally {
+			if (sessionGen === sessionGeneration && channelGen === channelGeneration) {
+				quotesBusy = false;
+			}
+		}
+	}
+
+	function addQuote() {
+		const text = newQuoteText.trim();
+		if (!text) {
+			quotesActionError = 'Enter quote text.';
+			return;
+		}
+		const addedBy = newQuoteAddedBy.trim();
+		const createdAt = newQuoteCreatedAt || formatDateKey();
+		void runQuoteAction(
+			async (channel, token) => {
+				await addPanelQuote(
+					{ channel, text, added_by: addedBy, created_at: createdAt },
+					token
+				);
+				newQuoteText = '';
+				newQuoteAddedBy = '';
+				newQuoteCreatedAt = formatDateKey();
+			},
+			'Quote added.',
+			'Failed to add quote.'
+		);
+	}
+
+	function saveQuote(quote: PanelQuote) {
+		const draft = quoteDrafts[quote.number];
+		if (!draft) return;
+		const text = draft.text.trim();
+		if (!text) {
+			quotesActionError = 'Quote text cannot be empty.';
+			return;
+		}
+		if (!draft.created_at) {
+			quotesActionError = 'Choose a date for the quote.';
+			return;
+		}
+		const addedBy = draft.added_by.trim();
+		const createdAt = draft.created_at;
+		void runQuoteAction(
+			async (channel, token) => {
+				await updatePanelQuote(
+					{
+						channel,
+						number: quote.number,
+						text,
+						added_by: addedBy,
+						created_at: createdAt
+					},
+					token
+				);
+			},
+			`Updated quote #${quote.number}.`,
+			'Failed to update quote.'
+		);
+	}
+
+	function deleteQuote(quote: PanelQuote) {
+		const preview = quote.text.length > 120 ? `${quote.text.slice(0, 120)}...` : quote.text;
+		if (!window.confirm(`Delete quote #${quote.number}?\n\n${preview}\n\nThis cannot be undone.`)) {
+			return;
+		}
+		void runQuoteAction(
+			async (channel, token) => {
+				await deletePanelQuote({ channel, number: quote.number }, token);
+			},
+			`Deleted quote #${quote.number}.`,
+			'Failed to delete quote.'
+		);
+	}
+
+	function moveQuote(index: number, direction: -1 | 1) {
+		const target = index + direction;
+		if (target < 0 || target >= quotes.length || quotesBusy) return;
+		const moved = quotes[index];
+		if (!moved) return;
+		const order = quotes.map((quote) => quote.number);
+		const item = order[index];
+		const swap = order[target];
+		if (item === undefined || swap === undefined) return;
+		order[index] = swap;
+		order[target] = item;
+		void runQuoteAction(
+			async (channel, token) => {
+				await reorderPanelQuotes({ channel, order }, token);
+			},
+			`Moved quote #${moved.number} ${direction < 0 ? 'up' : 'down'}.`,
+			'Failed to reorder quotes.'
+		);
+	}
+
 	// ---------------------------------------------------------------- reset helpers
 
 	function setBertLastHours(hours: number) {
@@ -291,6 +535,7 @@
 		saveStatus = '';
 		saveError = '';
 		resetBertTab();
+		resetQuotes();
 	}
 
 	function handleAuthError(error: unknown): boolean {
@@ -617,11 +862,15 @@
 		void loadCommands();
 		void loadListeners();
 		if (activeTab === 'bertcheck') void loadBertOverview();
+		if (activeTab === 'quotes') void loadQuotes();
 	}
 
 	function handleTabChange(id: string) {
 		if (id === 'bertcheck' && selectedChannel) {
 			void loadBertOverview();
+		}
+		if (id === 'quotes' && selectedChannel) {
+			void loadQuotes();
 		}
 	}
 
@@ -1281,6 +1530,160 @@
 						</Notice>
 					{/if}
 				</Section>
+			{:else if activeTab === 'quotes'}
+				<Section
+					title={`Quotes (${formatNumber(quotes.length)})`}
+					description="Add, edit, reorder, or remove saved quotes for this channel."
+				>
+					{#snippet actions()}
+						<Button
+							variant="secondary"
+							size="sm"
+							onclick={() => void loadQuotes()}
+							disabled={quotesLoading || quotesBusy}
+						>
+							{quotesLoading ? 'Refreshing...' : 'Refresh'}
+						</Button>
+					{/snippet}
+
+					{#if quotesActionError}
+						<Notice tone="error">
+							<p>{quotesActionError}</p>
+						</Notice>
+					{/if}
+					{#if quotesStatus}
+						<Notice tone="success">
+							<p>{quotesStatus}</p>
+						</Notice>
+					{/if}
+
+					{#if quotesLoading && quotes.length === 0}
+						<Loading label="quotes" />
+					{:else if quotesError && quotes.length === 0}
+						<ErrorMessage message={quotesError}>
+							<Button variant="secondary" size="sm" onclick={() => void loadQuotes()}>
+								Try again
+							</Button>
+						</ErrorMessage>
+					{:else}
+						{#if quotesError}
+							<Notice tone="warning">
+								<p>Refresh failed. Showing the last loaded quotes. {quotesError}</p>
+							</Notice>
+						{/if}
+
+						<form
+							class="quote-add-form"
+							onsubmit={(event) => {
+								event.preventDefault();
+								addQuote();
+							}}
+						>
+							<div class="quote-add-fields">
+								<Input
+									label="New quote"
+									placeholder="Quote text"
+									value={newQuoteText}
+									onValueChange={(value) => (newQuoteText = value)}
+									disabled={quotesBusy}
+								/>
+								<Input
+									label="Added by"
+									placeholder="username"
+									value={newQuoteAddedBy}
+									onValueChange={(value) => (newQuoteAddedBy = value)}
+									disabled={quotesBusy}
+								/>
+								<Input
+									label="Date"
+									type="date"
+									value={newQuoteCreatedAt}
+									onValueChange={(value) => (newQuoteCreatedAt = value)}
+									disabled={quotesBusy}
+								/>
+							</div>
+							<Button type="submit" variant="primary" disabled={quotesBusy || !newQuoteText.trim()}>
+								{quotesBusy ? 'Working...' : 'Add quote'}
+							</Button>
+						</form>
+
+						{#if quotes.length === 0}
+							<EmptyState message="No quotes saved for this channel yet." />
+						{:else}
+							<ol class="quote-edit-list">
+								{#each quoteRows as { quote, draft }, index (quote.number)}
+									<li class="quote-edit-item">
+										<div class="quote-edit-top">
+											<span class="quote-number">#{quote.number}</span>
+											<div class="quote-row-actions">
+												<Button
+													size="sm"
+													variant="secondary"
+													onclick={() => moveQuote(index, -1)}
+													disabled={quotesBusy || index === 0}
+												>
+													Up
+												</Button>
+												<Button
+													size="sm"
+													variant="secondary"
+													onclick={() => moveQuote(index, 1)}
+													disabled={quotesBusy || index === quotes.length - 1}
+												>
+													Down
+												</Button>
+											</div>
+										</div>
+										<div class="quote-edit-fields">
+											<Input
+												label="Text"
+												value={draft.text}
+												onValueChange={(value) => updateQuoteDraft(quote.number, 'text', value)}
+												disabled={quotesBusy}
+											/>
+											<Input
+												label="Added by"
+												value={draft.added_by}
+												onValueChange={(value) =>
+													updateQuoteDraft(quote.number, 'added_by', value)}
+												disabled={quotesBusy}
+											/>
+											<Input
+												label="Date"
+												type="date"
+												value={draft.created_at}
+												onValueChange={(value) =>
+													updateQuoteDraft(quote.number, 'created_at', value)}
+												disabled={quotesBusy}
+											/>
+										</div>
+										<div class="quote-edit-footer">
+											<Button
+												size="sm"
+												variant="primary"
+												onclick={() => saveQuote(quote)}
+												disabled={quotesBusy ||
+													!draft.text.trim() ||
+													!draft.created_at ||
+													!isQuoteDraftDirty(quote, draft)}
+											>
+												Save
+											</Button>
+											<Button
+												size="sm"
+												variant="danger"
+												onclick={() => deleteQuote(quote)}
+												disabled={quotesBusy}
+											>
+												Delete
+											</Button>
+										</div>
+									</li>
+								{/each}
+							</ol>
+						{/if}
+					{/if}
+				</Section>
 			{/if}
 		</TabPanel>
 	{/if}
@@ -1497,5 +1900,85 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-2);
+	}
+
+	.quote-add-form {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: var(--space-3);
+		margin-bottom: var(--space-5);
+		padding-bottom: var(--space-5);
+		border-bottom: var(--border-width) solid var(--color-border);
+	}
+
+	.quote-add-fields {
+		display: grid;
+		flex: 1 1 34rem;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-3);
+		min-width: 0;
+
+		@include m.respond(md) {
+			grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(9rem, 11rem);
+		}
+	}
+
+	.quote-add-fields :global(.field),
+	.quote-edit-fields :global(.field) {
+		max-width: none;
+	}
+
+	.quote-edit-list {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-4);
+		margin: 0;
+		list-style: none;
+	}
+
+	.quote-edit-item {
+		padding: var(--space-4);
+		border: var(--border-width) solid var(--color-border);
+		border-radius: var(--radius-sm);
+		background: var(--color-bg-subtle);
+	}
+
+	.quote-edit-top {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2) var(--space-3);
+		margin-bottom: var(--space-3);
+	}
+
+	.quote-number {
+		color: var(--color-accent);
+		font-family: var(--font-mono);
+		font-size: var(--text-sm);
+		font-weight: var(--weight-semibold);
+	}
+
+	.quote-row-actions,
+	.quote-edit-footer {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+	}
+
+	.quote-edit-fields {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-3);
+
+		@include m.respond(md) {
+			grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(9rem, 11rem);
+		}
+	}
+
+	.quote-edit-footer {
+		margin-top: var(--space-3);
 	}
 </style>

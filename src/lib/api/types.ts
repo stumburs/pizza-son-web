@@ -424,6 +424,49 @@ export interface PanelBertOverview {
 	users: PanelBertUserSummary[];
 }
 
+export interface PanelQuote {
+	number: number;
+	text: string;
+	added_by: string;
+	created_at: string;
+}
+
+export interface PanelQuotesResponse {
+	channel: string;
+	count: number;
+	quotes: PanelQuote[];
+}
+
+export interface PanelQuoteAddRequest {
+	channel: string;
+	text: string;
+	added_by?: string;
+	created_at?: string;
+}
+
+export interface PanelQuoteUpdateRequest {
+	channel: string;
+	number: number;
+	text?: string;
+	added_by?: string;
+	created_at?: string;
+}
+
+export interface PanelQuoteDeleteRequest {
+	channel: string;
+	number: number;
+}
+
+export interface PanelQuoteDeleteResponse {
+	removed: number;
+	remaining: number;
+}
+
+export interface PanelQuoteReorderRequest {
+	channel: string;
+	order: number[];
+}
+
 export interface PanelBertRecord {
 	bert: string;
 	count: number;

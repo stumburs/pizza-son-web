@@ -20,6 +20,11 @@ import {
 	buildPlaceMe,
 	buildPlaceStats,
 	deleteMockBertUser,
+	deleteMockPanelQuote,
+	getMockPanelQuotes,
+	addMockPanelQuote,
+	updateMockPanelQuote,
+	reorderMockPanelQuotes,
 	mockAuthMe,
 	mockChannelStats,
 	mockDocs,
@@ -262,6 +267,70 @@ export async function handleMockRequest<T>(
 				listeners_updated: listenersUpdated
 			};
 			return response as T;
+		}
+
+		case 'GET /api/panel/quotes': {
+			requireAuth(options);
+			const channel = requireAuthChannel(param('channel'));
+			return getMockPanelQuotes(channel) as T;
+		}
+
+		case 'POST /api/panel/quotes/add': {
+			requireAuth(options);
+			if (!isRecord(body) || typeof body.channel !== 'string' || typeof body.text !== 'string') {
+				throw new ApiError('invalid quote request', 400, { error: 'invalid quote request' });
+			}
+			const channel = requireAuthChannel(body.channel);
+			return addMockPanelQuote(
+				channel,
+				body.text,
+				typeof body.added_by === 'string' ? body.added_by : '',
+				typeof body.created_at === 'string' ? body.created_at : ''
+			) as T;
+		}
+
+		case 'POST /api/panel/quotes/update': {
+			requireAuth(options);
+			if (
+				!isRecord(body) ||
+				typeof body.channel !== 'string' ||
+				typeof body.number !== 'number'
+			) {
+				throw new ApiError('invalid quote request', 400, { error: 'invalid quote request' });
+			}
+			const channel = requireAuthChannel(body.channel);
+			return updateMockPanelQuote(channel, body.number, {
+				text: typeof body.text === 'string' ? body.text : undefined,
+				added_by: typeof body.added_by === 'string' ? body.added_by : undefined,
+				created_at: typeof body.created_at === 'string' ? body.created_at : undefined
+			}) as T;
+		}
+
+		case 'POST /api/panel/quotes/delete': {
+			requireAuth(options);
+			if (
+				!isRecord(body) ||
+				typeof body.channel !== 'string' ||
+				typeof body.number !== 'number'
+			) {
+				throw new ApiError('invalid quote request', 400, { error: 'invalid quote request' });
+			}
+			const channel = requireAuthChannel(body.channel);
+			return deleteMockPanelQuote(channel, body.number) as T;
+		}
+
+		case 'POST /api/panel/quotes/reorder': {
+			requireAuth(options);
+			if (
+				!isRecord(body) ||
+				typeof body.channel !== 'string' ||
+				!Array.isArray(body.order) ||
+				!body.order.every((number) => typeof number === 'number')
+			) {
+				throw new ApiError('invalid quote request', 400, { error: 'invalid quote request' });
+			}
+			const channel = requireAuthChannel(body.channel);
+			return reorderMockPanelQuotes(channel, body.order as number[]) as T;
 		}
 
 		case 'GET /api/panel/bert/overview': {

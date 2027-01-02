@@ -14,6 +14,13 @@ import type {
 	PanelChange,
 	PanelDeleteUserRequest,
 	PanelDeleteUserResponse,
+	PanelQuote,
+	PanelQuoteAddRequest,
+	PanelQuoteDeleteRequest,
+	PanelQuoteDeleteResponse,
+	PanelQuoteReorderRequest,
+	PanelQuotesResponse,
+	PanelQuoteUpdateRequest,
 	PanelSaveRequest,
 	PanelSaveResponse,
 	PanelToggleItem,
@@ -145,6 +152,29 @@ export function fetchPanelListeners(channel: string, authToken?: string) {
 
 export function savePanelChanges(payload: PanelSaveRequest, authToken?: string) {
 	return postJson<PanelSaveResponse>('/api/panel/save', payload, { authToken });
+}
+
+export function fetchPanelQuotes(channel: string, authToken?: string) {
+	return getJson<PanelQuotesResponse>(
+		`/api/panel/quotes?channel=${encodeURIComponent(channel)}`,
+		{ authToken }
+	);
+}
+
+export function addPanelQuote(payload: PanelQuoteAddRequest, authToken?: string) {
+	return postJson<PanelQuote>('/api/panel/quotes/add', payload, { authToken });
+}
+
+export function updatePanelQuote(payload: PanelQuoteUpdateRequest, authToken?: string) {
+	return postJson<PanelQuote>('/api/panel/quotes/update', payload, { authToken });
+}
+
+export function deletePanelQuote(payload: PanelQuoteDeleteRequest, authToken?: string) {
+	return postJson<PanelQuoteDeleteResponse>('/api/panel/quotes/delete', payload, { authToken });
+}
+
+export function reorderPanelQuotes(payload: PanelQuoteReorderRequest, authToken?: string) {
+	return postJson<PanelQuotesResponse>('/api/panel/quotes/reorder', payload, { authToken });
 }
 
 export function fetchPanelBertOverview(channel: string, authToken?: string) {

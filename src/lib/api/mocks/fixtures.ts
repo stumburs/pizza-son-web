@@ -20,6 +20,8 @@ import type {
 	PanelBertRecord,
 	PanelBertUserResponse,
 	PanelBertUserSummary,
+	PanelQuote,
+	PanelQuotesResponse,
 	PanelToggleItem,
 	PermissionLevel,
 	PlaceCanvasInfo,
@@ -1368,3 +1370,110 @@ export const mockSummary: SiteSummary = buildSummary();
 export const mockGlobal: GlobalStats = mockGlobalValue;
 export const mockQuotes: QuotesResponse = buildQuotes();
 export const mockDocs: DocsResponse = buildDocs();
+
+// ---------------------------------------------------------------- panel quotes
+
+const mockPanelQuoteState: Record<string, PanelQuote[]> = {
+	sir_lysergium: (mockQuotes.channels.find((channel) => channel.name === 'sir_lysergium')?.quotes ?? []).map(
+		(quote) => ({
+			number: quote.number,
+			text: quote.text,
+			added_by: quote.added_by,
+			created_at: quote.created_at
+		})
+	),
+	pizza_tm: []
+};
+
+function mockPanelQuotesFor(channel: string): PanelQuote[] {
+	const list = mockPanelQuoteState[channel];
+	if (!list) throw new ApiError('channel not found', 404, { error: 'channel not found' });
+	return list;
+}
+
+function clonePanelQuote(quote: PanelQuote): PanelQuote {
+	return { ...quote };
+}
+
+function renumberPanelQuotes(list: PanelQuote[]) {
+	list.forEach((quote, index) => {
+		quote.number = index + 1;
+	});
+}
+
+function mockPanelQuotesResponse(channel: string): PanelQuotesResponse {
+	const list = mockPanelQuotesFor(channel);
+	return { channel, count: list.length, quotes: list.map(clonePanelQuote) };
+}
+
+export function getMockPanelQuotes(channel: string): PanelQuotesResponse {
+	return mockPanelQuotesResponse(channel);
+}
+
+export function addMockPanelQuote(
+	channel: string,
+	text: string,
+	addedBy = '',
+	createdAt = ''
+): PanelQuote {
+	const list = mockPanelQuotesFor(channel);
+	const trimmed = text.trim();
+	if (!trimmed) throw new ApiError('text is required', 400, { error: 'text is required' });
+	const quote: PanelQuote = {
+		number: list.length + 1,
+		text: trimmed,
+		added_by: addedBy.trim(),
+		created_at: createdAt.trim() || new Date().toISOString().slice(0, 10)
+	};
+	list.push(quote);
+	return clonePanelQuote(quote);
+}
+
+export function updateMockPanelQuote(
+	channel: string,
+	number: number,
+	changes: { text?: string; added_by?: string; created_at?: string }
+): PanelQuote {
+	const list = mockPanelQuotesFor(channel);
+	const quote = list.find((item) => item.number === number);
+	if (!quote) throw new ApiError('quote not found', 400, { error: 'quote not found' });
+	if (changes.text !== undefined) {
+		const trimmed = changes.text.trim();
+		if (!trimmed) throw new ApiError('text cannot be empty', 400, { error: 'text cannot be empty' });
+		quote.text = trimmed;
+	}
+	if (changes.added_by !== undefined) quote.added_by = changes.added_by.trim();
+	if (changes.created_at !== undefined && changes.created_at.trim()) {
+		quote.created_at = changes.created_at.trim();
+	}
+	return clonePanelQuote(quote);
+}
+
+export function deleteMockPanelQuote(
+	channel: string,
+	number: number
+): { removed: number; remaining: number } {
+	const list = mockPanelQuotesFor(channel);
+	const index = list.findIndex((item) => item.number === number);
+	if (index === -1) throw new ApiError('quote not found', 400, { error: 'quote not found' });
+	list.splice(index, 1);
+	renumberPanelQuotes(list);
+	return { removed: 1, remaining: list.length };
+}
+
+export function reorderMockPanelQuotes(channel: string, order: number[]): PanelQuotesResponse {
+	const list = mockPanelQuotesFor(channel);
+	const valid =
+		order.length === list.length &&
+		new Set(order).size === order.length &&
+		order.every((number) => Number.isInteger(number) && number >= 1 && number <= list.length);
+	if (!valid) throw new ApiError('invalid quote order', 400, { error: 'invalid quote order' });
+	const byNumber = new Map(list.map((quote) => [quote.number, quote]));
+	const next = order.map((number) => byNumber.get(number)).filter((quote): quote is PanelQuote => Boolean(quote));
+	if (next.length !== list.length) {
+		throw new ApiError('invalid quote order', 400, { error: 'invalid quote order' });
+	}
+	renumberPanelQuotes(next);
+	mockPanelQuoteState[channel] = next;
+	return mockPanelQuotesResponse(channel);
+}
