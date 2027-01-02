@@ -10,14 +10,34 @@ export interface RequestOptions {
 	signal?: AbortSignal;
 }
 
+function isHtmlResponse(text: string, contentType: string): boolean {
+	if (contentType.toLowerCase().includes('text/html')) return true;
+	const start = text.trimStart().slice(0, 32).toLowerCase();
+	return start.startsWith('<!doctype html') || start.startsWith('<html');
+}
+
+function friendlyServerMessage(status: number): string {
+	if (status === 502 || status === 503 || status === 504) {
+		return 'pizza-son is temporarily unavailable. Please try again in a moment.';
+	}
+	if (status === 500) {
+		return 'pizza-son ran into a problem. Please try again in a moment.';
+	}
+	return 'The server returned an unexpected error. Please try again.';
+}
+
 async function readError(response: Response): Promise<ApiError> {
 	const text = await response.text().catch(() => '');
+	const contentType = response.headers.get('content-type') ?? '';
+	const htmlResponse = isHtmlResponse(text, contentType);
 	let data: unknown = text;
 	let message = text.trim();
+	let parsedJson = false;
 
-	if (text) {
+	if (text && !htmlResponse) {
 		try {
 			const parsed: unknown = JSON.parse(text);
+			parsedJson = true;
 			data = parsed;
 			if (parsed && typeof parsed === 'object') {
 				const record = parsed as Record<string, unknown>;
@@ -32,8 +52,12 @@ async function readError(response: Response): Promise<ApiError> {
 		}
 	}
 
-	if (!message) {
+	if (htmlResponse) {
+		message = friendlyServerMessage(response.status);
+	} else if (!message) {
 		message = response.statusText || `Request failed with status ${response.status}`;
+	} else if (response.status >= 500 && !parsedJson) {
+		message = friendlyServerMessage(response.status);
 	}
 	return new ApiError(message, response.status, data);
 }

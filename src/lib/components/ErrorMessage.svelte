@@ -7,7 +7,7 @@
 		children?: Snippet;
 	}
 
-	let { message, title = 'Error', children }: Props = $props();
+	let { message, title = 'Something went wrong', children }: Props = $props();
 </script>
 
 <div class="error-message" role="alert">
@@ -37,6 +37,7 @@
 	.error-text {
 		margin: var(--space-1) 0 0;
 		color: var(--color-text-muted);
+		overflow-wrap: anywhere;
 	}
 
 	.error-actions {
