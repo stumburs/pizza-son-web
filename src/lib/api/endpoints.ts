@@ -31,6 +31,8 @@ import type {
 	PlaceStats,
 	QuotesResponse,
 	SiteSummary,
+	TicketRequest,
+	TicketResponse,
 	UserStats,
 	VoteResults,
 	VoteSubmitRequest,
@@ -41,6 +43,10 @@ import type {
 
 export function fetchSiteSummary() {
 	return getJson<SiteSummary>('/api/site/summary');
+}
+
+export function submitTicket(payload: TicketRequest) {
+	return postJson<TicketResponse>('/api/tickets', payload);
 }
 
 export function fetchGlobalStats() {

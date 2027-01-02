@@ -160,6 +160,18 @@ export async function handleMockRequest<T>(
 		case 'GET /api/docs':
 			return mockDocs as T;
 
+		case 'POST /api/tickets': {
+			if (
+				!isRecord(body) ||
+				typeof body.name !== 'string' ||
+				(body.type !== 'Idea' && body.type !== 'Issue') ||
+				typeof body.description !== 'string'
+			) {
+				throw new ApiError('Invalid ticket request', 400, { error: 'invalid_request' });
+			}
+			return { ok: true, message: 'Ticket submitted successfully.' } as T;
+		}
+
 		case 'GET /api/vote/results':
 			return mockVoteState as T;
 

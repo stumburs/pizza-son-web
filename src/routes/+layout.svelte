@@ -13,7 +13,8 @@
 		'/docs': 'Docs',
 		'/vote': 'Bert vote',
 		'/place': 'Place',
-		'/panel': 'Panel'
+		'/panel': 'Panel',
+		'/submit': 'Submit a Ticket'
 	};
 
 	function pageTitle(pathname: string): string {

@@ -59,6 +59,20 @@ export interface SiteSummary {
 	top_berts: NameCount[];
 }
 
+// ---------------------------------------------------------------- tickets
+
+export interface TicketRequest {
+	name: string;
+	type: 'Idea' | 'Issue';
+	description: string;
+	website?: string;
+}
+
+export interface TicketResponse {
+	ok: boolean;
+	message: string;
+}
+
 // ---------------------------------------------------------------- bert stats
 
 export interface BertUnlockEvent {
