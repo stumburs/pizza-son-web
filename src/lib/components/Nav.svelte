@@ -17,7 +17,7 @@
 		{ href: '/place', label: 'Place' },
 		{ href: '/panel', label: 'Panel' },
 		{ href: 'https://ko-fi.com/stumburs', label: 'Support', external: true },
-		{ href: '/submit', label: 'Submit a Ticket' }
+		{ href: '/ticket', label: 'Submit a Ticket' }
 	];
 
 	function isActive(href: string, pathname: string): boolean {

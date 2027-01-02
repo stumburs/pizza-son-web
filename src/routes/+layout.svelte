@@ -14,7 +14,7 @@
 		'/vote': 'Bert vote',
 		'/place': 'Place',
 		'/panel': 'Panel',
-		'/submit': 'Submit a Ticket'
+		'/ticket': 'Submit a Ticket'
 	};
 
 	function pageTitle(pathname: string): string {
